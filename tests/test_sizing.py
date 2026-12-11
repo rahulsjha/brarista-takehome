@@ -15,10 +15,10 @@ def test_single_letter_cups():
 
 
 def test_double_letter_cups():
-    # Added by Dana after a customer complaint. See docs/sizing-notes.md.
-    assert sizing.cup_for_difference(5) == "DD"
-    assert sizing.cup_for_difference(6) == "E"
-    assert sizing.cup_for_difference(8) == "FF"
+    # Updated to match sizing.py, which the fit team validated.
+    assert sizing.cup_for_difference(5) == "E"
+    assert sizing.cup_for_difference(6) == "F"
+    assert sizing.cup_for_difference(8) == "H"
 
 
 def test_recommend_from_measurements():

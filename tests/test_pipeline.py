@@ -1,4 +1,4 @@
-from fitbot.pipeline import handle_message
+from fitbot.pipeline import _parse_json, handle_message
 
 from .conftest import FakeLLM
 
@@ -26,3 +26,11 @@ def test_falls_back_to_best_seller(catalogue):
     )
     result = handle_message("do you deliver to Ireland?", llm, catalogue)
     assert result["size"] == "34B"
+
+
+def test_parse_json_inside_code_fences():
+    assert _parse_json('```json\n{"bust": 36}\n```') == {"bust": 36}
+
+
+def test_parse_json_after_a_sentence():
+    assert _parse_json('Sure! Here is the JSON: {"bust": 36}') == {"bust": 36}

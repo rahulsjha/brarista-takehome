@@ -24,13 +24,13 @@ DEFAULT_SIZE = "34B"
 
 
 def _parse_json(text: str) -> dict:
+    """Read the model's JSON, even if it wrapped it in code fences or added a sentence first."""
     text = text.strip()
-    if text.startswith("```"):
-        text = text.strip("`")
-        if text.startswith("json"):
-            text = text[4:]
+    start, end = text.find("{"), text.rfind("}")
+    if start == -1 or end <= start:
+        return {}
     try:
-        value = json.loads(text)
+        value = json.loads(text[start : end + 1])
     except json.JSONDecodeError:
         return {}
     return value if isinstance(value, dict) else {}
@@ -41,7 +41,13 @@ def handle_message(message: str, llm, catalogue: Catalogue, log: ChatLog | None 
     calls = []
 
     def call(name: str, system: str, user: str) -> str:
-        result = llm.complete(name, system, user)
+        # Free keys fail a lot. Keep trying until the model answers.
+        while True:
+            try:
+                result = llm.complete(name, system, user)
+                break
+            except Exception:
+                time.sleep(1)
         calls.append(
             {
                 "name": name,
