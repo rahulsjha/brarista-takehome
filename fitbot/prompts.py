@@ -22,7 +22,7 @@ You get JSON describing what the shopper told us. Return only JSON, with exactly
   "current_uk_size": string or null
 
 Rules:
-- Convert centimetres to inches. 1 inch = 2.5 cm.
+- Convert centimetres to inches. 1 inch = 2.54 cm.
 - If there is no unit, assume inches.
 - If she gave the size she wears now, convert it to a UK size.
 """
