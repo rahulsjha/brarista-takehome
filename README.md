@@ -25,6 +25,14 @@ and `copy .env.example .env`.
 
 `.env` holds your key and is never committed.
 
+## Live version
+
+https://fitbot-takehome.vercel.app runs on Vercel, with the settings from `.env` stored there as environment variables.
+
+- `api/index.py` starts the app, and `.vercelignore` makes sure only the files it needs are uploaded.
+- To deploy again: `vercel deploy --prod`.
+- Chat logs are not kept there, because Vercel's disk is temporary. The 10-a-minute limit applies per server, not in total.
+
 ## How it works
 
 1. **Read:** one model call turns her message into facts (`fitbot/prompts.py`). It never does maths.

@@ -1,0 +1,11 @@
+# Send only what the app needs. Everything else stays here, above all .env.
+/*
+!/api
+!/fitbot
+!/web
+!/data
+!/requirements.txt
+!/vercel.json
+/data/*
+!/data/products.json
+__pycache__
