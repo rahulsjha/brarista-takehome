@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from fitbot.app import create_app
@@ -59,3 +60,14 @@ def test_api_still_replies_when_the_model_is_down(catalogue):
     response = TestClient(create_app(Broken(), catalogue, NoLog())).post("/api/chat", json={"message": "hi"})
     assert response.status_code == 502
     assert response.json()["size"] is None and response.json()["reply"]
+
+
+@pytest.mark.parametrize("odd", [
+    '{"product_ids": 5}', '{"product_ids": true, "underbust": 32}', '{"current_size": "34C", "current_size_system": ["UK"]}',
+    '{"product_ids": ["HZ-ARIA"], "underbust": 31, "bust": 35, "band_preference": ["snug"]}',
+    '{"underbust": 1' + "0" * 400 + '}', '{"underbust": 1' + "0" * 5000 + '}', "[" * 100000, '{"a":' * 100000, "[1, 2]",
+])
+def test_odd_model_output_never_breaks_the_api(catalogue, odd):
+    client = TestClient(create_app(FakeLLM({"extract": odd}), catalogue, NoLog()))
+    answer = client.post("/api/chat", json={"message": "32 under, 37 bust", "history": None})
+    assert answer.status_code == 200 and answer.json()["size"] is None

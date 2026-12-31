@@ -38,7 +38,7 @@ In the "Working" column, "diff" is bust minus underbust in inches, and T-numbers
 | 2 | [Told the wrong size](#2-told-the-wrong-size) | {wrong} |
 | 3 | [Given a size when no size was right](#3-given-a-size-when-no-size-was-right) | {guess} |
 | 4 | [Already right](#4-already-right) | {right} |
-| 5 | [Harder cases found later](#5-harder-cases-found-later) | see table |
+| 5 | [Harder cases found later](#5-harder-cases-found-later) | 80 |
 """
 
 EDGE = """
@@ -57,7 +57,7 @@ We then wrote 80 more difficult messages (`evals/edge_cases.jsonl`). Here, "befo
 | All 80 | Right | Wrong size | Needless question |
 |---|---|---|---|
 | Before the fixes, real model | 77 | 1 | 2 |
-| After, same model answers | **79** | **0** | 1 |
+| After, real model | **79** | **0** | 1 |
 """
 
 

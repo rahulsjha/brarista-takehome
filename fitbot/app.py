@@ -18,7 +18,7 @@ SORRY = "Sorry, I'm having trouble right now. Please try again in a minute."
 
 class ChatRequest(BaseModel):
     message: str
-    history: list[str] = []  # what she said earlier in this chat, oldest first
+    history: list[str] | None = None  # what she said earlier in this chat, oldest first
 
 
 def create_app(llm=None, catalogue: Catalogue | None = None, log: ChatLog | None = None) -> FastAPI:

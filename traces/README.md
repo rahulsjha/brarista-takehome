@@ -47,7 +47,7 @@ What each one did before is in [BEFORE_AFTER.md](../BEFORE_AFTER.md#5-harder-cas
 | Model calls | 3 | 1 |
 | Input tokens | 15,828 | 805 |
 | Model time, median | 2.9 s | 0.9 s |
-| Total time, back to back at 10 RPM | 17.4 s | 5.6 s |
+| Total time, back to back at 10 calls a minute | 17.4 s | 5.6 s |
 
 Jobs 3 and 5 have no screen to show. See `python -m fitbot.evals` and `proposals/PR-7-review.md`.
 
