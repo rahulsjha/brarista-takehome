@@ -19,7 +19,13 @@ Speed and cost: 9 live chats before, 10 after, same key and model.
 
 **Evidence:** [every reply, before and after](BEFORE_AFTER.md) · [screenshots](traces/README.md) · [PR-7 review](proposals/PR-7-review.md)
 
-## 2. The six jobs, in the order I did them
+## 2. Architecture
+
+![Which file calls which](docs/architecture/2-architecture.png)
+
+[All four diagrams](docs/architecture/README.md), including one message step by step and the decision tree · [editable Excalidraw file](docs/architecture/fitbot.excalidraw)
+
+## 3. The six jobs, in the order I did them
 
 | Job | Root cause or finding | Result |
 |---|---|---|
@@ -30,26 +36,26 @@ Speed and cost: 9 live chats before, 10 after, same key and model.
 | 6. Slow and costly | Three calls, full catalogue in each | One call, product names only |
 | 3. Know first | Tests used a fake model | `python -m fitbot.evals` checks real advice (`--replay` needs no key) |
 
-## 3. Decisions
+## 4. Decisions
 
 - **Replies come from templates.** They are plainer, but can never contradict the size.
 - **True to size and between bands:** Fitbot names both sizes and asks. The rule book says go up, the orders favour down.
 - **Sold out:** `null`, plus another bra in her size.
 - **Optional `history` field:** lets "snug please" work as an answer. `{"message"}` alone still works.
 
-## 4. Assumptions
+## 5. Assumptions
 
 - The October 2026 rule book replaces the March 2024 sign-off in `sizing.py`. **The fit team should confirm.**
 - With no unit, 78 can only be cm and 32 only inches. Bare "32 and 36" gets a question.
 - "75C" with no country could be EU or French, so Fitbot asks.
 
-## 5. Where AI was wrong, or overruled
+## 6. Where AI was wrong, or overruled
 
 - It wanted to size every true-to-size shopper down, against the rule book. Overruled.
 - The live model invented "EU" for a plain "75C". Code now ignores a country she did not mention.
 - It wrote a sold-out size as a correct eval answer. I fixed the case, not the code.
 
-## 6. Limits and next steps
+## 7. Limits and next steps
 
 - **Between bands:** returns should fall from 40.5% to about 17% where the fit note decides. That is an estimate from 205 past orders, not a test.
 - **Skipped:** model-written replies (a second call) and colour or delivery answers (no data).

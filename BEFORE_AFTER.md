@@ -5,7 +5,7 @@ The 40 chats below are the shop's real November log.
 - **Before:** the exact reply in the log.
 - **After:** the reply from the finished code to the same message, using the real model's reading of it.
 
-To rebuild this page: `python -m tools.before_after` (no key needed). For screenshots, see [traces/README.md](traces/README.md).
+To rebuild this page: `python -m tools.before_after` (no key needed). For screenshots, see [traces/README.md](traces/README.md). For how a message becomes a reply, see the [diagrams](docs/architecture/README.md).
 
 ## 1. Summary
 

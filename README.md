@@ -14,6 +14,10 @@ Fitbot is asking or can't sell her size. Send her earlier messages as `"history"
 
 Every chat is appended to `data/chat_log.jsonl` with timings, token counts and the reason for the answer.
 
+## How it works
+
+See [the architecture page](docs/architecture/README.md): four diagrams, and an Excalidraw file you can edit.
+
 ## Is the advice right?
 
 | Command | When | Needs a key |
