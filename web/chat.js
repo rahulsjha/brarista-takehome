@@ -3,6 +3,9 @@ const form = document.getElementById("form");
 const input = document.getElementById("input");
 const send = document.getElementById("send");
 
+// What she has said so far. Fitbot asks questions now, so her answer must not arrive on its own.
+const said = [];
+
 function addBubble(text, kind) {
   const bubble = document.createElement("div");
   bubble.className = "bubble bubble--" + kind;
@@ -17,7 +20,9 @@ function addSizeCard(data) {
   card.className = "size-card";
   card.dataset.testid = "size-card";
   const where = data.product_name ? " in " + data.product_name : "";
-  card.innerHTML = "Your size: <strong>" + data.size + "</strong>" + where;
+  const size = document.createElement("strong");
+  size.textContent = data.size;
+  card.append("Your size: ", size, where);
   messages.appendChild(card);
   messages.scrollTop = messages.scrollHeight;
 }
@@ -36,15 +41,16 @@ form.addEventListener("submit", async (event) => {
     const response = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: text }),
+      body: JSON.stringify({ message: text, history: said }),
     });
     const data = await response.json();
     thinking.remove();
     if (!response.ok) {
-      addBubble(data.error || "Something went wrong.", "error");
+      addBubble(data.reply || "Something went wrong.", "error");
     } else {
       addBubble(data.reply, "bot");
-      addSizeCard(data);
+      if (data.size) addSizeCard(data);
+      said.push(text);
     }
   } catch (error) {
     thinking.remove();

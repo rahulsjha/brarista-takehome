@@ -13,8 +13,12 @@ from .pipeline import handle_message
 from .store import ChatLog
 
 
+SORRY = "Sorry, I'm having trouble right now. Please try again in a minute."
+
+
 class ChatRequest(BaseModel):
     message: str
+    history: list[str] = []  # what she said earlier in this chat, oldest first
 
 
 def create_app(llm=None, catalogue: Catalogue | None = None, log: ChatLog | None = None) -> FastAPI:
@@ -26,9 +30,9 @@ def create_app(llm=None, catalogue: Catalogue | None = None, log: ChatLog | None
     @app.post("/api/chat")
     def chat(request: ChatRequest):
         try:
-            return handle_message(request.message, llm, catalogue, log)
+            return handle_message(request.message, llm, catalogue, log, request.history)
         except LLMError as exc:
-            return JSONResponse(status_code=502, content={"error": str(exc)})
+            return JSONResponse(status_code=502, content={"error": str(exc), "reply": SORRY, "size": None})
 
     @app.get("/")
     def index():
