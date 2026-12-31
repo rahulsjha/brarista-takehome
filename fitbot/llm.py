@@ -1,7 +1,7 @@
 """One small client for three providers: Gemini, OpenAI and Anthropic.
 
 Every call goes through LLMClient.complete(name, system, user).
-`name` is only a label for the log ("extract", "convert", "reply").
+`name` is only a label for the log ("extract").
 """
 from __future__ import annotations
 
@@ -12,6 +12,9 @@ from dataclasses import dataclass
 import httpx
 
 from .config import Settings, get_settings
+
+
+MAX_OUTPUT_TOKENS = 1024
 
 
 class LLMError(Exception):
@@ -27,9 +30,10 @@ class LLMResult:
 
 
 class LLMClient:
-    def __init__(self, settings: Settings | None = None, timeout: float = 60.0):
+    def __init__(self, settings: Settings | None = None, timeout: float = 20.0):
         self.settings = settings or get_settings()
         self.timeout = timeout
+        self._http = httpx.Client(timeout=timeout)  # reused, so later calls skip the TLS handshake
         self._lock = threading.Lock()
         self._last_call = 0.0
 
@@ -89,12 +93,14 @@ class LLMClient:
             body = {
                 "system_instruction": {"parts": [{"text": system}]},
                 "contents": [{"role": "user", "parts": [{"text": user}]}],
+                "generationConfig": {"temperature": 0, "maxOutputTokens": MAX_OUTPUT_TOKENS},
             }
         elif s.provider == "openai":
             url = "https://api.openai.com/v1/chat/completions"
             headers = {"Authorization": f"Bearer {s.api_key}"}
             body = {
                 "model": s.model,
+                "max_completion_tokens": MAX_OUTPUT_TOKENS,
                 "messages": [
                     {"role": "system", "content": system},
                     {"role": "user", "content": user},
@@ -105,13 +111,13 @@ class LLMClient:
             headers = {"x-api-key": s.api_key, "anthropic-version": "2023-06-01"}
             body = {
                 "model": s.model,
-                "max_tokens": 1024,
+                "max_tokens": MAX_OUTPUT_TOKENS,
                 "system": system,
                 "messages": [{"role": "user", "content": user}],
             }
         else:
             raise LLMError(f"Unknown LLM_PROVIDER '{s.provider}'. Use gemini, openai or anthropic.")
-        return httpx.post(url, headers=headers, json=body, timeout=self.timeout)
+        return self._http.post(url, headers=headers, json=body)
 
     def _read(self, data: dict) -> tuple[str, int, int]:
         s = self.settings
