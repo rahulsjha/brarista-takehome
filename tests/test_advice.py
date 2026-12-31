@@ -73,3 +73,114 @@ def test_never_recommends_a_size_we_cannot_sell(catalogue):
 def test_the_between_question_names_both_sizes(catalogue):
     reply = advise(facts("HZ-ARIA", 33, 37), "Aria", catalogue).reply
     assert "32DD" in reply and "34D" in reply
+
+
+@pytest.mark.parametrize(
+    "message, size",
+    [
+        ("underbust 32-33 inches, bust 37, Aria", None),
+        ("underbust 32 to 33 in, bust 37 in, Aria", None),
+        ("underbust 32in, bust 36.5 or 37in, Aria", None),
+        ("32-37 inches, Aria", "32DD"),  # under and bust, not a range
+        ("underbust -32in, bust -37in, Aria", "32DD"),  # dashes, not minus signs
+    ],
+)
+def test_a_range_is_not_one_number(catalogue, message, size):
+    assert advise(facts("HZ-ARIA", 32, 37), message, catalogue).size == size
+
+
+def test_a_greeting_gets_a_greeting(catalogue):
+    assert advise(facts(wants_size=False), "hi", catalogue).reply.startswith("Hello")
+    assert "customer service" in advise(facts(wants_size=False), "Do you deliver to Ireland?", catalogue).reply
+
+
+def test_naming_another_bra_moves_the_chat_on(catalogue):
+    given = {**facts("HZ-WREN", 34, 37), "product_ids": ["HZ-WREN", "MV-CAMILLE"]}
+    said = "34in under, 37in bust, Wren. what about the Camille?"
+    assert advise(given, said, catalogue, latest="what about the Camille?").size == "90C"
+    assert advise(given, said, catalogue).reason == "several_products"
+
+
+def test_one_number_after_a_range_is_accepted(catalogue):
+    said = "underbust 32-33in, bust 37in, Aria. it's 32"
+    assert advise(facts("HZ-ARIA", 32, 37), said, catalogue, latest="it's 32").size == "32DD"
+
+
+@pytest.mark.parametrize(
+    "message, size",
+    [
+        ("Stella T-Shirt? underbust 76, bust 89. thx", "65E"),
+        ("Stella T-Shirt, 76 and 89", None),
+        ("Stella T-Shirt, is 76 and 89 my underbust and bust?", None),
+    ],
+)
+def test_her_own_label_beats_the_models_doubt(catalogue, message, size):
+    stella = next(p["id"] for p in catalogue.products if p["name"] == "Stella T-Shirt")
+    given = {**facts(stella, 76, 89), "labelled": False, "underbust_unit": None, "bust_unit": None}
+    assert advise(given, message, catalogue).size == size
+
+
+@pytest.mark.parametrize(
+    "message, size",
+    [
+        ("76cm underbust, 89cm bust, the margo plunge", "80E"),
+        ("76cm underbust, 89cm bust, the french plunge", None),
+        ("76cm underbust, 89cm bust", "30DD"),
+    ],
+)
+def test_a_garbled_name_never_gets_a_bare_uk_size(catalogue, message, size):
+    margaux = next(p["id"] for p in catalogue.products if p["name"].startswith("Margaux"))
+    assert advise(facts(margaux, 76, 89, "cm"), message, catalogue).size == size
+
+
+@pytest.mark.parametrize(
+    "message, size",
+    [
+        ("32/33 under, 37 bust Aria", None),
+        ("32in-33in under, 37 bust, Aria", None),
+        ("between 32 and 33 under, 37 bust, Aria", None),
+        ("32-33 under, 37 bust, Aria\nIs there 1 in black? What size do I need?", None),
+        ("32-33 under, 37 bust, Aria\nit's 32\nsnug please", "32DD"),
+        ("32/37 Aria", "32DD"),
+    ],
+)
+def test_ranges_in_any_shape(catalogue, message, size):
+    assert advise(facts("HZ-ARIA", 32, 37), message, catalogue, latest=message.split("\n")[-1]).size == size
+
+
+def test_a_close_pair_is_not_a_range(catalogue):
+    assert advise(facts("HZ-ARIA", 32, 34), "32/34 Aria", catalogue).size == "32B"
+
+
+def test_a_wide_range_in_cm(catalogue):
+    assert advise(facts("HZ-ARIA", 80, 94, "cm"), "80 to 85 cm under, 94 bust, Aria", catalogue).reason == "a_range"
+
+
+@pytest.mark.parametrize(
+    "message, size",
+    [
+        ("I am a 34G, can you tell us my size in the Tamsin?", "34G"),
+        ("I'm a us 34G, Tamsin?", "34F"),
+        ("34G in us sizes, Tamsin?", "34F"),
+        ("34G (US), Tamsin?", "34F"),
+        ("34g us, Tamsin?", "34F"),
+    ],
+)
+def test_us_the_word_is_not_us_the_country(catalogue, message, size):
+    given = facts("HZ-TAMSIN", current_size="34G", current_size_system="US", current_size_fits=True)
+    assert advise(given, message, catalogue).size == size
+
+
+@pytest.mark.parametrize("under, bust, missing", [(27, 32, "26"), (41, 45, "42")])
+def test_it_never_names_a_band_that_does_not_exist(catalogue, under, bust, missing):
+    advice = advise(facts(None, under, bust), "what size am I?", catalogue)
+    assert advice.size is None and missing not in advice.reply
+
+
+def test_small_replies_that_were_wrong(catalogue):
+    ines = next(p for p in catalogue.products if p["name"].startswith("In"))
+    assert not catalogue.mentioned(ines, "34 inches and 37 inches")
+    said = "Earlier messages:\n32 under\n\nLatest message:\nhi"
+    assert advise(facts(wants_size=False), said, catalogue, latest="hi").reply.startswith("Hello")
+    mixed = {**facts("HZ-ARIA", 32, 94), "underbust_unit": None, "bust_unit": None}
+    assert "94 centimetres" in advise(mixed, "32 under 94 bust Aria", catalogue).reply

@@ -2,6 +2,8 @@
 
 Real messages typed into the chat page, on the inherited code and on the finished code. Same key, same model.
 
+For every November chat with the full wording of both replies, see [BEFORE_AFTER.md](../BEFORE_AFTER.md).
+
 | Job | She types | Before | After |
 |---|---|---|---|
 | 1 | 32 under, 37 bust, Aria Balconette | 32E | **32DD** |
@@ -25,6 +27,18 @@ Real messages typed into the chat page, on the inherited code and on the finishe
 When she answers the question:
 
 ![Her answer decides it](after-job4-conversation.png)
+
+## Edge cases
+
+| A range gets a question | A typo in the bra's name |
+|---|---|
+| ![She says 32-33 inches, Fitbot asks for one number](after-edge-range.png) | ![margo plunge gets 80E](after-edge-margo.png) |
+
+| Moving to another bra | A bra that fits badly |
+|---|---|
+| ![34DD in the Wren, then 70F in the Celeste](after-edge-switch.png) | ![Fitbot asks her to measure](after-edge-badfit.png) |
+
+What each one did before is in [BEFORE_AFTER.md](../BEFORE_AFTER.md#5-harder-cases-found-later).
 
 ## Job 6: slow and expensive
 

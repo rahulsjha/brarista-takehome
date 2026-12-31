@@ -49,7 +49,10 @@ class Catalogue:
     @staticmethod
     def mentioned(product: dict, message: str) -> bool:
         """Did she really name this product (typos allowed) or its brand? Guards against a model guess."""
-        said = _words(message)
+        said = [word for word in _words(message) if word not in ("inch", "inches")]  # not a misspelt Inès
         first_name = _words(product["name"])[0]
         brand = _words(product["brand"])
+        if any(word[:4] == first_name[:4] for word in said):  # "margo" is Margaux
+            return True
+        # Any looser than 0.7 and "under" becomes Juniper.
         return bool(difflib.get_close_matches(first_name, said, n=1, cutoff=0.7)) or brand[0] in said
