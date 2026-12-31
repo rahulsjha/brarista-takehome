@@ -79,7 +79,11 @@ class LLMClient:
             if response.status_code >= 400:
                 raise LLMError(f"{s.provider} said {response.status_code}: {response.text[:500]}")
 
-            text, tokens_in, tokens_out = self._read(response.json())
+            try:
+                data = response.json()
+            except ValueError as exc:
+                raise LLMError(f"{s.provider} sent something that isn't JSON") from exc
+            text, tokens_in, tokens_out = self._read(data)
             return LLMResult(text=text, input_tokens=tokens_in, output_tokens=tokens_out, ms=ms)
 
         raise LLMError(f"{s.provider} kept failing after 4 tries ({last_error})")

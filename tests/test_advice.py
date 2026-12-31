@@ -159,7 +159,10 @@ def test_a_wide_range_in_cm(catalogue):
 @pytest.mark.parametrize(
     "message, size",
     [
-        ("I am a 34G, can you tell us my size in the Tamsin?", "34G"),
+        ("I am a 34G, can you tell us my size in the Tamsin?", None),  # the model claims US, she didn't: ask
+        ("I wear a 34G in the States, Tamsin?", "34F"),
+        ("34G at Victoria's Secret, Tamsin?", "34F"),
+        ("I'm from new york, 34G, Tamsin?", None),
         ("I'm a us 34G, Tamsin?", "34F"),
         ("34G in us sizes, Tamsin?", "34F"),
         ("34G (US), Tamsin?", "34F"),
@@ -184,3 +187,45 @@ def test_small_replies_that_were_wrong(catalogue):
     assert advise(facts(wants_size=False), said, catalogue, latest="hi").reply.startswith("Hello")
     mixed = {**facts("HZ-ARIA", 32, 94), "underbust_unit": None, "bust_unit": None}
     assert "94 centimetres" in advise(mixed, "32 under 94 bust Aria", catalogue).reply
+
+
+def test_a_plain_uk_size_needs_no_country(catalogue):
+    plain = facts("HZ-TAMSIN", current_size="34G", current_size_system=None)
+    same_everywhere = facts("HZ-TAMSIN", current_size="34D", current_size_system="US")
+    assert advise(plain, "I'm a 34G, Tamsin?", catalogue).size == "34G"
+    assert advise(same_everywhere, "I'm a 34D, Tamsin?", catalogue).reason != "unclear_current_size"
+
+
+def test_it_does_not_ask_twice_how_she_likes_her_band(catalogue):
+    advice = advise(facts("HZ-WREN", 31, 35, band_preference="snug"), "31in under, 35in bust, Wren. snug", catalogue)
+    assert advice.size is None and "?" not in advice.reply
+    assert "32D is the usual choice" in advice.reply and "30DD" in advice.reply
+
+
+# -- found by review: each of these used to get a confident, possibly wrong size --
+@pytest.mark.parametrize("given, message", [
+    (facts("HZ-ARIA", current_size="34C"), "I'm a 34C or 34D depending on the brand, Aria?"),
+    (facts("HZ-ARIA", current_size="34C"), "I wear 34C/D, Aria?"),
+    (facts("HZ-ARIA", 38, None, current_size="32D"), "my underbust is 38 inches and I wear a 32D, Aria?"),
+    (facts("HZ-ARIA", 80, 95, unit="cm"), "underbust 70-80cm, bust 95cm, Aria"),
+    (facts("HZ-ARIA", 32, 37), "underbust 32 to 36 inches, bust 37 inches, Aria"),
+    (facts("HZ-TAMSIN", current_size="34G", current_size_system="AU"), "Australian 34G, Tamsin?"),
+])
+def test_it_asks_when_she_gave_two_answers(catalogue, given, message):
+    assert advise(given, message, catalogue).size is None
+
+
+def test_the_brand_she_wants_is_not_the_country_she_wears(catalogue):
+    camille = next(p for p in catalogue.products if p["name"].startswith("Camille"))
+    given = facts(camille["id"], current_size="85C", current_size_system="FR")
+    assert advise(given, "I wear an 85C. What size in the Maison Verre Camille?", catalogue).size is None
+
+
+def test_choosing_one_of_two_sizes_is_an_answer(catalogue):
+    said = "I'm a 34C or 34D, Aria?\nthe 34C fits best"
+    assert advise(facts("HZ-ARIA", current_size="34C"), said, catalogue).reason != "two_current_sizes"
+
+
+def test_us_in_small_letters_from_the_model(catalogue):
+    given = facts("HZ-TAMSIN", current_size="34G", current_size_system="us")
+    assert advise(given, "I'm a US 34G, Tamsin?", catalogue).size == "34F"

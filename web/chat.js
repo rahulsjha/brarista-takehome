@@ -54,7 +54,7 @@ form.addEventListener("submit", async (event) => {
     }
   } catch (error) {
     thinking.remove();
-    addBubble("Could not reach Fitbot. Is the server running?", "error");
+    addBubble("Sorry, I couldn't connect. Please check your internet and try again.", "error");
   } finally {
     send.disabled = false;
     input.focus();

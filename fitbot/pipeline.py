@@ -18,6 +18,7 @@ from .prompts import EXTRACT_SYSTEM
 from .store import ChatLog
 
 MAX_HISTORY = 6
+MAX_LENGTH = 2000  # characters of one message; nobody needs more to describe a bra
 
 
 def _parse_json(text: str) -> dict:
@@ -27,9 +28,19 @@ def _parse_json(text: str) -> dict:
         return {}
     try:
         value, _ = json.JSONDecoder().raw_decode(text[start:])
-    except json.JSONDecodeError:
+    except (ValueError, RecursionError):  # broken JSON, an absurdly long number, endless nesting
         return {}
     return value
+
+
+def _clean(facts: dict) -> dict:
+    """Drop anything of the wrong type, so advice.py only ever sees text, numbers, true/false or a list of ids."""
+    ids = facts.get("product_ids")
+    ids = [ids] if isinstance(ids, str) else ids if isinstance(ids, list) else []
+    plain = {key: value for key, value in facts.items() if isinstance(value, (str, int, float, bool))}
+    if plain or ids:
+        plain["product_ids"] = list(dict.fromkeys(i for i in ids if isinstance(i, str)))
+    return plain
 
 
 def handle_message(
@@ -37,13 +48,14 @@ def handle_message(
 ) -> dict:
     """`history` is what she said earlier in this chat, oldest first."""
     started = time.monotonic()
-    earlier = (history or [])[-MAX_HISTORY:]
+    message = message[:MAX_LENGTH]
+    earlier = [text[:MAX_LENGTH] for text in (history or [])[-MAX_HISTORY:]]
     said = message
     if earlier:
         said = "Earlier messages:\n" + "\n".join(earlier) + "\n\nLatest message:\n" + message
 
     read = llm.complete("extract", EXTRACT_SYSTEM.format(catalogue=catalogue.as_prompt_text()), said)
-    facts = _parse_json(read.text)
+    facts = _clean(_parse_json(read.text))
     advice = advise(facts, said, catalogue, latest=message)
 
     product = advice.product

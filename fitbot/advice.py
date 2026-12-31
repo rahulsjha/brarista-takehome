@@ -5,6 +5,7 @@ facts always give the same answer and every branch can be tested without a model
 """
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 
@@ -33,13 +34,17 @@ class Advice:
 def advise(facts: dict, message: str, catalogue: Catalogue, latest: str | None = None) -> Advice:
     """`message` is everything she has said in this chat, `latest` only the last thing."""
     latest = message if latest is None else latest
-    if not _names_system(facts.get("current_size_system"), message):
-        facts = {**facts, "current_size_system": None}
     read = [p for i in facts.get("product_ids") or [] if isinstance(i, str) and (p := catalogue.get(i))]
     products = [p for p in read if catalogue.mentioned(p, message)]
     if len(products) > 1:  # "what about the Camille?" moves on from the bra we were talking about
         products = [p for p in products if catalogue.mentioned(p, latest)] or products
     product = products[0] if len(products) == 1 else None
+    # "85C, size in the Maison Verre Camille?" names the bra she wants, not the country of her 85C.
+    about_her = re.sub(re.escape(product["brand"]), "", message, flags=re.IGNORECASE) if product else message
+    system = str(facts.get("current_size_system") or "").upper() or None
+    named = _names_system(system, about_her)
+    if system:
+        facts = {**facts, "current_size_system": system if named else None, "doubted_system": None if named else system}
 
     def ask(reason: str, reply: str) -> Advice:
         return Advice(None, reply, reason, product)
@@ -65,7 +70,10 @@ def advise(facts: dict, message: str, catalogue: Catalogue, latest: str | None =
     underbust, bust = _number(facts.get("underbust")), _number(facts.get("bust"))
     if underbust and bust:
         return _from_measurements(facts, message, underbust, bust, product, catalogue, ask)
-    if facts.get("current_size"):
+    if facts.get("current_size") and not (underbust or bust):  # one measurement might disagree with it, so finish measuring
+        two = _TWO_SIZES.search(message)
+        if two and not _ONE_SIZE.search(message[two.end():]):
+            return ask("two_current_sizes", f"You mentioned {two[0]}, and those fit differently. Which one fits you best? If you're not sure, your underbust and bust measurements work too.")
         return _from_current_size(facts, product, catalogue, ask)
     if underbust or bust:
         have, need = ("underbust", "bust, around the fullest part") if underbust else ("bust", "underbust, snugly around your ribs just under the bust")
@@ -147,18 +155,28 @@ def _between(facts, fit: sizing.Fit, product, catalogue, note, ask) -> Advice:
         if len(real) == 1:  # the edge of the chart: the other band doesn't exist
             return ask("between", f"{note}Your closest UK size is {real[0]}. Which of our bras are you looking at? I'll check that one for you.")
         return ask("between", f"{note}You're between two UK sizes: {names[0][0]} (firmer band) and {names[1][0]} (roomier band). Both hold the same cup volume. Which of our bras are you looking at? Some run small, and that decides it.")
+    if conflict:  # she has told us what she likes, so don't ask it again
+        usual, liked = (names[1][0], names[0][0]) if lean == up else (names[0][0], names[1][0])
+        cut, feel = ("small", "very firm") if lean == up else ("large", "very loose")
+        return ask("between", f"{note}You're between two sizes, and this bra already runs {cut} in the band. {usual} is the usual choice in the {product['name']}. {liked} is the same cup volume, but its band could feel {feel}.")
     return ask("between", f"{note}You're between two sizes in the {product['name']}: {names[0][0]} (firmer band) and {names[1][0]} (roomier band). Both hold the same cup volume. Do you like your band snug or more relaxed?")
 
 
 # -- from the size she wears now --------------------------------------------
 # The model sometimes fills in a country she never mentioned, and a wrong one moves her three sizes.
-# So a system only counts if a word for it is in the message. A country we miss just means we ask.
+# So a system only counts if a word for it is in the message. If the model says US and we find no
+# word for it, a size that UK and US shops read differently (34G) gets a question.
 _SYSTEM_WORDS = {
     # "us" is also a word ("can you tell us"), so in small letters it needs a size next to it
-    "US": r"\b((?-i:US)|usa|u\.s\.?|america\w*|canad\w*|us(?= (siz|bra|\d))|(?<=\bin )us)(?!\w)|\d\s?[a-k]{1,3} \(?us\b",
+    "US": r"\b((?-i:US)|usa|u\.s\.?|america\w*|canad\w*|the states|victoria'?s secret|us(?= (siz|bra|\d))|(?<=\bin )us)(?!\w)|\d\s?[a-k]{1,3} \(?us\b",
     "EU": r"\b(eu|euro\w*|german\w*|ital\w*|dutch|netherlands|pol(ish|and)|swed\w+|dan(ish|mark)|austria\w*|lunetta)\b",
     "FR": r"\b(fr|french|france|spa(in|nish)|belgi\w+|maison)\b",
 }
+
+
+_ONE_SIZE = re.compile(r"\b\d{2,3}\s?[A-K]{1,3}\b", re.IGNORECASE)
+# "34C or 34D", "34C/D"
+_TWO_SIZES = re.compile(r"\b\d{2,3}\s?[A-K]{1,3}\s*(?:(?:or|to|and|-|–|/)\s*(?:an? )?\d{2,3}\s?|/\s*)[A-K]{1,3}\b", re.IGNORECASE)
 
 
 def _names_system(system, message: str) -> bool:
@@ -170,13 +188,16 @@ def _system_of(facts) -> str | None:
     stated = facts.get("current_size_system")
     if stated in sizing.BANDS:
         return stated
+    if stated:  # a country we have no table for
+        return None
     try:
         band, cup = sizing.parse_size(str(facts.get("current_size")).replace(" ", ""))
     except sizing.NoSuchSize:
         return None
     if band < 50:
         if cup in sizing.UK_CUPS:
-            return "UK"  # we are a UK shop
+            differs = cup in sizing.CUPS["US"] and sizing.to_uk(f"{band}{cup}", "US") != f"{band}{cup}"
+            return None if differs and facts.get("doubted_system") == "US" else "UK"  # we are a UK shop
         return "US" if cup == "DDD" else None
     if band < 75:
         return "EU"
@@ -283,7 +304,7 @@ def _number(value) -> float | None:
         return None
     try:
         number = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return number if 0 < number < 1000 else None
 
@@ -296,9 +317,10 @@ def _says_underbust(underbust: float, message: str) -> bool:
 def _range_around(used: tuple, message: str) -> str | None:
     """'32-33 inches': the model reports one end of it, so look for the range in her own words."""
     number, unit = r"(\d+(?:\.\d+)?)", r"\s*(?:inches|inch|in|cms|cm|\")?\s*"
-    for match in re.finditer(rf"(?<![\d.]){number}{unit}(?:-|–|/|to|or|and)\s*{number}(?![\d.])", message, re.IGNORECASE):
-        low, high = float(match[1]), float(match[2])
-        close = 0 < high - low <= (3 if high < 56 else 8)  # 56 and up can only be centimetres
+    for match in re.finditer(rf"(?<![\d.]){number}{unit}(-|–|/|to|or|and)\s*{number}(?![\d.])", message, re.IGNORECASE):
+        low, high = float(match[1]), float(match[3])
+        is_range = match[2].lower() in ("-", "–", "to")  # "32 and 36" is more likely her two measurements
+        close = 0 < high - low <= (math.inf if is_range else 3 if high < 56 else 8)  # 56 and up can only be centimetres
         if {low, high} == set(used) or not close or not any(low <= n <= high for n in used):
             continue  # "32/34" can be her underbust and her bust
         settled = re.findall(rf"(?<![\d.]){number}(?![\d.]|\s?(?:AA|[A-K]{{1,3}})\b)", message[match.end():])
