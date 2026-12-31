@@ -1,9 +1,7 @@
 """What happens to one shopper message.
 
-    1. extract  - an LLM call reads the message into JSON
-    2. convert  - an LLM call turns that into inches / a UK size
-    3. size     - sizing.py works out the size
-    4. reply    - an LLM call writes the answer
+    1. read    - one LLM call turns the message into facts (prompts.py)
+    2. advise  - advice.py applies the fit team's rules and our stock, and writes the reply
 
 Every chat is written to the chat log with timings and token counts.
 """
@@ -14,76 +12,44 @@ import time
 import uuid
 from datetime import datetime, timezone
 
-from . import sizing
+from .advice import advise
 from .catalogue import Catalogue
-from .prompts import CONVERT_SYSTEM, EXTRACT_SYSTEM, REPLY_SYSTEM
+from .prompts import EXTRACT_SYSTEM
 from .store import ChatLog
 
-# Our best seller. Used when we can't work a size out.
-DEFAULT_SIZE = "34B"
+MAX_HISTORY = 6
 
 
 def _parse_json(text: str) -> dict:
-    text = text.strip()
-    if text.startswith("```"):
-        text = text.strip("`")
-        if text.startswith("json"):
-            text = text[4:]
+    """The first JSON object in the text, ignoring code fences or chatter around it."""
+    start = text.find("{")
+    if start == -1:
+        return {}
     try:
-        value = json.loads(text)
+        value, _ = json.JSONDecoder().raw_decode(text[start:])
     except json.JSONDecodeError:
         return {}
-    return value if isinstance(value, dict) else {}
+    return value
 
 
-def handle_message(message: str, llm, catalogue: Catalogue, log: ChatLog | None = None) -> dict:
+def handle_message(
+    message: str, llm, catalogue: Catalogue, log: ChatLog | None = None, history: list[str] | None = None
+) -> dict:
+    """`history` is what she said earlier in this chat, oldest first."""
     started = time.monotonic()
-    calls = []
+    earlier = (history or [])[-MAX_HISTORY:]
+    said = message
+    if earlier:
+        said = "Earlier messages:\n" + "\n".join(earlier) + "\n\nLatest message:\n" + message
 
-    def call(name: str, system: str, user: str) -> str:
-        result = llm.complete(name, system, user)
-        calls.append(
-            {
-                "name": name,
-                "ms": result.ms,
-                "input_tokens": result.input_tokens,
-                "output_tokens": result.output_tokens,
-            }
-        )
-        return result.text
+    read = llm.complete("extract", EXTRACT_SYSTEM.format(catalogue=catalogue.as_prompt_text()), said)
+    facts = _parse_json(read.text)
+    advice = advise(facts, said, catalogue)
 
-    catalogue_text = catalogue.as_prompt_text()
-
-    # 1. extract
-    extracted = _parse_json(call("extract", EXTRACT_SYSTEM.format(catalogue=catalogue_text), message))
-
-    # 2. convert
-    converted = _parse_json(call("convert", CONVERT_SYSTEM, json.dumps(extracted)))
-
-    # 3. size
-    product = catalogue.get(extracted.get("product_id"))
-    try:
-        if converted.get("underbust_in") and converted.get("bust_in"):
-            uk_size = sizing.recommend_uk(float(converted["underbust_in"]), float(converted["bust_in"]))
-        elif converted.get("current_uk_size"):
-            uk_size = str(converted["current_uk_size"])
-        else:
-            uk_size = DEFAULT_SIZE
-        size = sizing.to_system(uk_size, product["size_system"]) if product else uk_size
-    except Exception:
-        size = DEFAULT_SIZE
-
-    # 4. reply
-    facts = {
-        "shopper_message": message,
-        "recommended_size": size,
-        "product_id": product["id"] if product else None,
-    }
-    reply = call("reply", REPLY_SYSTEM.format(catalogue=catalogue_text), json.dumps(facts)).strip()
-
+    product = advice.product
     result = {
-        "reply": reply,
-        "size": size,
+        "reply": advice.reply,
+        "size": advice.size,
         "product_id": product["id"] if product else None,
         "product_name": product["name"] if product else None,
     }
@@ -94,12 +60,15 @@ def handle_message(message: str, llm, catalogue: Catalogue, log: ChatLog | None 
                 "id": uuid.uuid4().hex[:8],
                 "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 "message": message,
-                "extracted": extracted,
-                "converted": converted,
-                "size": size,
+                "history": earlier,
+                "extracted": facts,
+                "reason": advice.reason,
+                "size": advice.size,
                 "product_id": result["product_id"],
-                "reply": reply,
-                "calls": calls,
+                "reply": advice.reply,
+                "calls": [
+                    {"name": "extract", "ms": read.ms, "input_tokens": read.input_tokens, "output_tokens": read.output_tokens}
+                ],
                 "total_ms": int((time.monotonic() - started) * 1000),
             }
         )
