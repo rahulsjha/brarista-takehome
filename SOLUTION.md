@@ -1,64 +1,56 @@
-# Solution notes
+# Fitbot: solution notes
 
-**In short:** the model now only reads the message. Code does the units, sizing, stock check and reply. If Fitbot isn't sure, or can't sell the size, it says so and `size` is `null`.
+## 1. Summary
 
-## What I did, and in what order
+The model now only reads the shopper's message. Code does the units, sizing, stock check and reply. When Fitbot is unsure, or cannot sell the size, it says so and `size` is `null`.
 
-1. Three AI agents in parallel, read-only: root causes, returns data, and evals/cost/PR-7.
-2. Job 5 (PR-7 review), then job 1 (sizing), as everything else needs a correct size.
-3. Jobs 2, 4 and 6 together, because all three rebuild the same pipeline. Then job 3.
-
-## What I found (job 1)
-
-29 of the 40 November chats were wrong: a wrong size, a guess, or one we can't sell.
-
-- **Cup table** had no DD, FF or GG. Hazelwick DD and up: 50% returned, against 22% for A to D.
-- **Maison Verre** is stocked in French sizes but labelled EU, so bands came out three sizes too small. 248 of 271 orders came back.
-- **Units:** 1 inch was 2.5 cm, not 2.54. Missing units were read as inches.
-- **Python's `round()`** sends 33 in to a 32 band and 31 in to a 32 band. Ties now always go up.
-- **No information** meant a guessed 34B. Stock was never checked.
-
-## Decisions and trade-offs
-
-- **One model call, replies from templates.** Plainer wording, but the reply can't contradict the size. The old one did (`traces/before-job2-out-of-stock.png`: 36B in the text, 34B on the card).
-- **Between bands (job 4):** the fit note decides. On a true-to-size bra Fitbot names both sizes and asks how she likes her band. If she and the fit note disagree, it asks.
-- **Sold out:** `null`, plus another bra that has her size. I don't push a sister size on someone who isn't between bands.
-- **The page sends earlier messages** in an optional `history` field, so "snug please" works as an answer.
-
-## Assumptions
-
-- The October 2026 rule book beats `sizing.py`'s March 2024 sign-off. **The fit team should still confirm the change.**
-- No unit: 78 can only be cm and 32 only inches, so Fitbot uses that and says so. Bare "32 and 36" gets a question.
-- "75C" with no country could be EU or French, so it asks.
-
-## Numbers
-
-| | Before | After |
+| Measure | Before | After |
 |---|---|---|
 | November chats answered correctly | 11 of 40 | **40 of 40** |
-| All eval cases, live | - | **76 of 76**, 0 wrong sizes |
-| 80 harder edge cases | - | 77 live with 1 wrong size, then fixed: **79, 0 wrong** |
-| Model calls per chat | 3 | 1 |
-| Input tokens per chat | 15,828 | 805 (-95%) |
-| Model time, median | 2.9 s | 0.9 s (-70%) |
-| Time in the page, back to back at 10 RPM | 17.4 s | 5.6 s (-68%) |
+| Main eval cases, live | not measured | **76 of 76**, 0 wrong sizes |
+| Harder edge cases | not measured | **79 of 80**, 0 wrong sizes ¹ |
+| Model calls per chat | 3 | **1** |
+| Input tokens per chat | 15,828 | **805** (-95%) |
+| Model time, median | 2.9 s | **0.9 s** (-70%) |
+| Page time, back to back at 10 RPM | 17.4 s | **5.6 s** (-68%) |
 
-- Speed and cost: 9 live chats before, 10 after, same key and model. Most page time is the rate limit; a lone chat went from 13.5 s to 0.9 s.
-- Between bands, where the fit note decides: 40.5% returned before, about 17% expected (`python -m tools.between_sizes`, 205 orders). That is an estimate from past orders. "Runs large, smaller band" is only 16 of them.
-- **Check the advice:** `python -m fitbot.evals`, or `--replay` for an instant check with no key. Before and after pictures: `traces/README.md`.
+¹ The live run scored 77, with 1 wrong size. I fixed the code and re-scored the same model answers.
+Speed and cost: 9 live chats before, 10 after, same key and model.
 
-## Where AI was wrong, or where it was overruled
+**Evidence:** [every reply, before and after](BEFORE_AFTER.md) · [screenshots](traces/README.md) · [PR-7 review](proposals/PR-7-review.md)
 
-- An agent wanted true-to-size shoppers sent down a band (15% against 26% returned). That contradicts the rule book on 284 orders, so Fitbot asks.
-- The live model invented "EU" for a plain "75C". Code now ignores a country that isn't in her message.
-- AI wrote a sold-out size as the right answer to one eval case. The case was fixed, not the code.
+## 2. The six jobs, in the order I did them
 
-## What I skipped, and why
+| Job | Root cause or finding | Result |
+|---|---|---|
+| 5. Review PR-7 | It changed the test to match the bug | Revert the test, keep the JSON parsing, drop the endless retry |
+| 1. Wrong sizes | No DD, FF or GG cups; French stock labelled EU; 2.5 cm to the inch; ties rounded down | All fixed, and a mislabelled brand now stops the app at start-up |
+| 2. Guessing | No information meant 34B; stock never checked | Asks, or offers another bra that has her size |
+| 4. Between sizes | 46% of these orders returned, 27% of others | The fit note decides, otherwise it asks her |
+| 6. Slow and costly | Three calls, full catalogue in each | One call, product names only |
+| 3. Know first | Tests used a fake model | `python -m fitbot.evals` checks real advice (`--replay` needs no key) |
 
-- Friendlier, model-written replies: a second call would have cost most of the speed gain.
-- Questions about colour or delivery: we have no data, so Fitbot says so.
+## 3. Decisions
 
-## What I would do next
+- **Replies come from templates.** They are plainer, but can never contradict the size.
+- **True to size and between bands:** Fitbot names both sizes and asks. The rule book says go up, the orders favour down.
+- **Sold out:** `null`, plus another bra in her size.
+- **Optional `history` field:** lets "snug please" work as an answer. `{"message"}` alone still works.
 
-- Fit team sign-off, then an A/B test of the between-bands rule on real returns.
-- Run the evals in CI, and add every new complaint as a case.
+## 4. Assumptions
+
+- The October 2026 rule book replaces the March 2024 sign-off in `sizing.py`. **The fit team should confirm.**
+- With no unit, 78 can only be cm and 32 only inches. Bare "32 and 36" gets a question.
+- "75C" with no country could be EU or French, so Fitbot asks.
+
+## 5. Where AI was wrong, or overruled
+
+- It wanted to size every true-to-size shopper down, against the rule book. Overruled.
+- The live model invented "EU" for a plain "75C". Code now ignores a country she did not mention.
+- It wrote a sold-out size as a correct eval answer. I fixed the case, not the code.
+
+## 6. Limits and next steps
+
+- **Between bands:** returns should fall from 40.5% to about 17% where the fit note decides. That is an estimate from 205 past orders, not a test.
+- **Skipped:** model-written replies (a second call) and colour or delivery answers (no data).
+- **Next:** fit team sign-off, an A/B test on real returns, evals in CI.

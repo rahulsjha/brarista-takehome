@@ -2,6 +2,8 @@
 
 Real messages typed into the chat page, on the inherited code and on the finished code. Same key, same model.
 
+For every November chat with the full wording of both replies, see [BEFORE_AFTER.md](../BEFORE_AFTER.md).
+
 | Job | She types | Before | After |
 |---|---|---|---|
 | 1 | 32 under, 37 bust, Aria Balconette | 32E | **32DD** |

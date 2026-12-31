@@ -20,6 +20,7 @@ Every chat is appended to `data/chat_log.jsonl` with timings, token counts and t
 |---|---|---|
 | `pytest` | after any code change | no |
 | `python -m fitbot.evals --replay` | after changing the rules, sizing or stock | no |
+| `python -m tools.before_after` | to rebuild `BEFORE_AFTER.md`, the old and new reply to every November chat | no |
 | `python -m fitbot.evals --edge` | the same, for odd wording, tricks and whole conversations | yes |
 | `python -m fitbot.evals` | after changing the prompt or the model (about 8 minutes at 10 RPM) | yes |
 
