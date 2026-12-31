@@ -28,6 +28,18 @@ When she answers the question:
 
 ![Her answer decides it](after-job4-conversation.png)
 
+## Edge cases
+
+| A range gets a question | A typo in the bra's name |
+|---|---|
+| ![She says 32-33 inches, Fitbot asks for one number](after-edge-range.png) | ![margo plunge gets 80E](after-edge-margo.png) |
+
+| Moving to another bra | A bra that fits badly |
+|---|---|
+| ![34DD in the Wren, then 70F in the Celeste](after-edge-switch.png) | ![Fitbot asks her to measure](after-edge-badfit.png) |
+
+What each one did before is in [BEFORE_AFTER.md](../BEFORE_AFTER.md#5-harder-cases-found-later).
+
 ## Job 6: slow and expensive
 
 | Per chat | Before | After |

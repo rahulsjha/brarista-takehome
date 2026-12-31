@@ -4,7 +4,8 @@
     python -m fitbot.evals --edge   the same for evals/edge_cases.jsonl: odd wording, tricks and whole conversations
     python -m fitbot.evals --replay no key, a second: re-checks the rules on what the model read last time
 
-Run the first after changing a prompt or the model, the second after changing anything else.
+--edge and --replay work together. Use the real model after changing a prompt or the model, --replay after
+changing anything else.
 A case passes if the size is one of its `accept` values (null = asked or declined). A wrong size
 costs 5 points, a question we didn't need costs nothing but earns nothing.
 Exit code: 0 pass, 1 the advice is not good enough, 2 it could not run.
