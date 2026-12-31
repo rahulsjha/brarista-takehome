@@ -37,6 +37,7 @@
 |---|---|---|
 | November chats answered correctly | 11 of 40 | **40 of 40** |
 | All eval cases, live | - | **76 of 76**, 0 wrong sizes |
+| 80 harder edge cases | - | 77 live with 1 wrong size, then fixed: **79, 0 wrong** |
 | Model calls per chat | 3 | 1 |
 | Input tokens per chat | 15,828 | 805 (-95%) |
 | Model time, median | 2.9 s | 0.9 s (-70%) |

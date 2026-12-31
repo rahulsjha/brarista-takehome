@@ -1,6 +1,7 @@
 """Is Fitbot's advice right?
 
-    python -m fitbot.evals          the real model reads every message in evals/golden.jsonl (about 6 min at 10 RPM)
+    python -m fitbot.evals          the real model reads every message in evals/golden.jsonl (about 8 min at 10 RPM)
+    python -m fitbot.evals --edge   the same for evals/edge_cases.jsonl: odd wording, tricks and whole conversations
     python -m fitbot.evals --replay no key, a second: re-checks the rules on what the model read last time
 
 Run the first after changing a prompt or the model, the second after changing anything else.
@@ -22,6 +23,7 @@ from .llm import LLMClient, LLMError, LLMResult
 from .pipeline import handle_message
 
 GOLDEN = ROOT / "evals" / "golden.jsonl"
+EDGE_CASES = ROOT / "evals" / "edge_cases.jsonl"
 LAST_READ = ROOT / "evals" / "last_read.json"
 MIN_RIGHT = 0.9
 WRONG_COST = 5
@@ -57,14 +59,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--replay", action="store_true", help="use what the model read last time, no key needed")
     parser.add_argument("--only", default="", help="comma-separated case ids; does not update the saved run")
     parser.add_argument("--show", action="store_true", help="print every reply")
+    parser.add_argument("--edge", action="store_true", help="run the edge cases instead of the main set")
     args = parser.parse_args(argv)
 
-    cases = [json.loads(line) for line in GOLDEN.read_text(encoding="utf-8").splitlines() if line]
+    cases = [json.loads(line) for line in (EDGE_CASES if args.edge else GOLDEN).read_text(encoding="utf-8").splitlines() if line]
     if args.only:
         cases = [c for c in cases if c["id"] in args.only.split(",")]
     catalogue = Catalogue()
     recorder = Recorder(LLMClient())
-    saved = json.loads(LAST_READ.read_text(encoding="utf-8")) if args.replay and LAST_READ.exists() else {}
+    saved = json.loads(LAST_READ.read_text(encoding="utf-8")) if LAST_READ.exists() else {}
     missing = [c["id"] for c in cases if c["id"] not in saved]
     if not cases or (args.replay and missing):
         print(f"Nothing saved for {', '.join(missing) or 'any case'}. Run without --replay first.")
@@ -74,8 +77,9 @@ def main(argv: list[str] | None = None) -> int:
     read, waits = {}, []
     for case in cases:
         started = time.monotonic()
+        *earlier, message = case.get("messages") or [case["message"]]  # a conversation is judged on its last answer
         try:
-            result = handle_message(case["message"], Replay(saved[case["id"]]) if args.replay else recorder, catalogue)
+            result = handle_message(message, Replay(saved[case["id"]]) if args.replay else recorder, catalogue, history=earlier)
         except LLMError as exc:
             print(f"Could not run: {exc}")
             return 2
@@ -86,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
         tally[verdict] += 1
         if verdict != "PASS" or args.show:
             wanted = " or ".join(a or "no size" for a in case["accept"])
-            print(f"{verdict:5} {case['id']}  got {result['size'] or 'no size'}, wanted {wanted}  ({case['why']})\n      she said: {case['message']}\n      Fitbot:   {result['reply']}")
+            print(f"{verdict:5} {case['id']}  got {result['size'] or 'no size'}, wanted {wanted}  ({case['why']})\n      she said: {' / '.join([*earlier, message])}\n      Fitbot:   {result['reply']}")
 
     right = tally["PASS"] / len(cases)
     print(f"\n{tally['PASS']}/{len(cases)} right ({right:.0%}), {tally['WRONG']} wrong sizes, {tally['ASKED']} needless questions.  Score {tally['PASS'] - WRONG_COST * tally['WRONG']}/{len(cases)}")
@@ -97,7 +101,7 @@ def main(argv: list[str] | None = None) -> int:
             f"{statistics.mean(x.output_tokens for x in r):.0f} out, model time {statistics.median(x.ms for x in r) / 1000:.1f}s median"
         )
         if not args.only:
-            LAST_READ.write_text(json.dumps(read, indent=1, ensure_ascii=False), encoding="utf-8")
+            LAST_READ.write_text(json.dumps({**saved, **read}, indent=1, ensure_ascii=False), encoding="utf-8")
     ok = tally["WRONG"] == 0 and right >= MIN_RIGHT
     print("PASS" if ok else f"FAIL: needs 0 wrong sizes and {MIN_RIGHT:.0%} right")
     return 0 if ok else 1

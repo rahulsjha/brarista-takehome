@@ -44,7 +44,7 @@ def handle_message(
 
     read = llm.complete("extract", EXTRACT_SYSTEM.format(catalogue=catalogue.as_prompt_text()), said)
     facts = _parse_json(read.text)
-    advice = advise(facts, said, catalogue)
+    advice = advise(facts, said, catalogue, latest=message)
 
     product = advice.product
     result = {

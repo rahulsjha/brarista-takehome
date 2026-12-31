@@ -20,9 +20,10 @@ Every chat is appended to `data/chat_log.jsonl` with timings, token counts and t
 |---|---|---|
 | `pytest` | after any code change | no |
 | `python -m fitbot.evals --replay` | after changing the rules, sizing or stock | no |
+| `python -m fitbot.evals --edge` | the same, for odd wording, tricks and whole conversations | yes |
 | `python -m fitbot.evals` | after changing the prompt or the model (about 8 minutes at 10 RPM) | yes |
 
-Cases are in `evals/golden.jsonl`. When a complaint comes in, add it there first.
+Cases are in `evals/golden.jsonl` and `evals/edge_cases.jsonl` (add `--replay` to either). When a complaint comes in, add it there first.
 
 ## Good to know
 
