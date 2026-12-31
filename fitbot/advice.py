@@ -1,0 +1,258 @@
+"""Decides what to tell the shopper: a size we can sell her, or one clear question.
+
+`advise()` takes what the model read from her message. From there on it is only rules, so the same
+facts always give the same answer and every branch can be tested without a model.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from . import sizing
+from .catalogue import Catalogue
+
+# What a tape measure can plausibly read. The two ranges don't overlap for an underbust, so the
+# number itself tells us the unit when she leaves it out.
+UNDERBUST_IN = (22, 50)
+BUST_IN = (22, 65)
+
+HOW_TO_MEASURE = (
+    "Measure snugly around your ribs just under the bust, then around the fullest part, "
+    "and tell me both numbers and whether they're in inches or cm."
+)
+
+
+@dataclass
+class Advice:
+    size: str | None
+    reply: str
+    reason: str  # short label for the log and the evals
+    product: dict | None = None
+
+
+def advise(facts: dict, message: str, catalogue: Catalogue) -> Advice:
+    if not _names_system(facts.get("current_size_system"), message):
+        facts = {**facts, "current_size_system": None}
+    products = [catalogue.get(i) for i in facts.get("product_ids") or [] if isinstance(i, str)]
+    products = [p for p in products if p and catalogue.mentioned(p, message)]
+    product = products[0] if len(products) == 1 else None
+
+    def ask(reason: str, reply: str) -> Advice:
+        return Advice(None, reply, reason, product)
+
+    if not facts:
+        return ask("unreadable", f"Sorry, I didn't catch that. {HOW_TO_MEASURE}")
+    if facts.get("wants_size") is False:
+        return ask("not_a_size_question", _answer(facts, product))
+    if len(products) > 1:
+        names = " or the ".join(p["name"] for p in products)
+        return ask("several_products", f"Happy to help with each of those. They can fit differently, so which shall we start with: the {names}?")
+    if facts.get("other_product") and not product:
+        return ask(
+            "unknown_product",
+            f"I can't find \"{facts['other_product']}\" in our shop, so I don't want to guess how it fits. "
+            "Which of our bras are you looking at? The name is at the top of the product page.",
+        )
+
+    underbust, bust = _number(facts.get("underbust")), _number(facts.get("bust"))
+    if underbust and bust:
+        return _from_measurements(facts, underbust, bust, product, catalogue, ask)
+    if facts.get("current_size"):
+        return _from_current_size(facts, product, catalogue, ask)
+    if underbust or bust:
+        have, need = ("underbust", "bust, around the fullest part") if underbust else ("bust", "underbust, snugly around your ribs just under the bust")
+        return ask("one_measurement", f"Thanks, I have your {have}. To get your size right I also need your {need}. What does the tape say?")
+    where = f" in the {product['name']}" if product else ""
+    return ask("nothing_to_go_on", f"I'd love to find your size{where}. {HOW_TO_MEASURE} If you already have a bra that fits well, its size and country (UK, US, EU or French) works too.")
+
+
+# -- from a tape measure ----------------------------------------------------
+def _from_measurements(facts, underbust, bust, product, catalogue, ask) -> Advice:
+    units = facts.get("underbust_unit"), facts.get("bust_unit")
+    if facts.get("labelled") is False and not any(units):
+        return ask(
+            "unlabelled_numbers",
+            f"Just to be sure I read that right: is {underbust:g} your underbust (around your ribs) "
+            f"and {bust:g} your bust (around the fullest part)? And is that in inches or cm?",
+        )
+    under_in, under_unit = _to_inches(underbust, units[0] or units[1], UNDERBUST_IN)
+    bust_in, bust_unit = _to_inches(bust, units[1] or units[0], BUST_IN)
+    if under_in is None or bust_in is None:
+        return ask("implausible", f"Those numbers don't look quite right to me ({underbust:g} and {bust:g}). Could you measure again? {HOW_TO_MEASURE}")
+    if bust_in < under_in:
+        return ask("bust_below_underbust", "Your bust came out smaller than your underbust, so I think the two may be swapped. Which number is around your ribs, and which is around the fullest part?")
+
+    try:
+        fit = sizing.fit_for(under_in, bust_in)
+    except sizing.NoSuchSize:
+        return ask("off_the_chart", f"Those measurements fall outside our size chart, so I'd rather check than guess. Could you measure once more? {HOW_TO_MEASURE}")
+
+    note = ""
+    if not any(units):
+        note = f"I've taken your measurements as {'centimetres' if under_unit == 'cm' else 'inches'}. "
+
+    if fit.between:
+        return _between(facts, fit, product, catalogue, note, ask)
+    return _offer(fit.nearest, product, catalogue, ask, note, worn=_worn_uk(facts))
+
+
+def _between(facts, fit: sizing.Fit, product, catalogue, note, ask) -> Advice:
+    """Two sister sizes could work, so name both and let her choose."""
+    down, up = fit.smaller_band, fit.larger_band
+    pref = {"snug": down, "relaxed": up}.get(facts.get("band_preference"))
+    lean = {"Runs small in the band": up, "Runs large in the band": down}.get(product["fit_note"]) if product else None
+
+    if product:
+        # Either band can work, so if we can only sell her one of them, that's the one.
+        sellable = [s for s in (down, up) if _status(s, product, catalogue)[1] == "ok"]
+        if len(sellable) == 1:
+            return _offer(sellable[0], product, catalogue, ask, note + "You're between two band sizes. ", because="it's the one of the two we have for you")
+
+    names = [_status(s, product, catalogue) for s in (down, up)]
+    if product and all(status != "ok" for _, status in names):
+        return _offer(fit.nearest, product, catalogue, ask, note + "You're between two band sizes. ")
+    if not (names[0][0] and names[1][0]):
+        return ask("off_the_chart", "You're right at the edge of our size range, so I'd rather check than guess. " + HOW_TO_MEASURE)
+    if not product:
+        return ask("between", f"{note}You're between two UK sizes: {names[0][0]} (firmer band) and {names[1][0]} (roomier band). Both hold the same cup volume. Which of our bras are you looking at?")
+    return ask("between", f"{note}You're between two sizes in the {product['name']}: {names[0][0]} (firmer band) and {names[1][0]} (roomier band). Both hold the same cup volume. Would you like the firmer or the roomier one?")
+
+
+# -- from the size she wears now --------------------------------------------
+# The model sometimes fills in a country she never mentioned, and a wrong one moves her three sizes.
+# So a system only counts if a word for it is in the message. A country we miss just means we ask.
+_SYSTEM_WORDS = {
+    "US": r"\b(us|usa|u\.s\.?|america\w*|canad\w*)(?!\w)",
+    "EU": r"\b(eu|euro\w*|german\w*|ital\w*|dutch|netherlands|pol(ish|and)|swed\w+|dan(ish|mark)|austria\w*|lunetta)\b",
+    "FR": r"\b(fr|french|france|spa(in|nish)|belgi\w+|maison)\b",
+}
+
+
+def _names_system(system, message: str) -> bool:
+    return system not in _SYSTEM_WORDS or bool(re.search(_SYSTEM_WORDS[system], message, re.IGNORECASE))
+
+
+def _system_of(facts) -> str | None:
+    """Which country's size is it? None when it could be more than one."""
+    stated = facts.get("current_size_system")
+    if stated in sizing.BANDS:
+        return stated
+    try:
+        band, cup = sizing.parse_size(str(facts.get("current_size")).replace(" ", ""))
+    except sizing.NoSuchSize:
+        return None
+    if band < 50:
+        if cup in sizing.UK_CUPS:
+            return "UK"  # we are a UK shop
+        return "US" if cup == "DDD" else None
+    if band < 75:
+        return "EU"
+    return "FR" if band > 90 else None
+
+
+def _worn_uk(facts) -> str | None:
+    system = _system_of(facts)
+    try:
+        return sizing.to_uk(str(facts.get("current_size")).replace(" ", ""), system) if system else None
+    except sizing.NoSuchSize:
+        return None
+
+
+def _from_current_size(facts, product, catalogue, ask) -> Advice:
+    worn = facts["current_size"]
+    if facts.get("current_size_fits") is False:
+        return ask("current_size_does_not_fit", f"If your {worn} isn't fitting well, I don't want to send you the same again. {HOW_TO_MEASURE}")
+    uk = _worn_uk(facts)
+    if not uk:
+        return ask("unclear_current_size", f"Sizes differ by country, so I want to be sure about your {worn}. Is that a UK, US, EU or French size? If you're not sure, your underbust and bust measurements work too.")
+    system = _system_of(facts)
+    if not product:
+        return ask("which_product", f"Thanks, I have you as a {worn} ({system}). Which of our bras are you looking at? Our brands use different size systems, so I'll convert it for you.")
+    return _offer(uk, product, catalogue, ask, f"Going by the {worn} ({system}) you wear now: ")
+
+
+# -- can we sell it? --------------------------------------------------------
+def _status(uk_size, product, catalogue) -> tuple[str | None, str]:
+    """(the size as this product labels it, 'ok' | 'sold_out' | 'not_made')."""
+    if not uk_size:
+        return None, "not_made"
+    if product:
+        try:
+            label = sizing.to_system(uk_size, product["size_system"])
+        except sizing.NoSuchSize:
+            return None, "not_made"
+        if label not in product["stock"]:
+            return label, "not_made"
+        return label, "ok" if product["stock"][label] > 0 else "sold_out"
+    anywhere = any(_status(uk_size, p, catalogue)[1] == "ok" for p in catalogue.products)
+    return uk_size, "ok" if anywhere else "not_made"
+
+
+def _offer(uk_size, product, catalogue, ask, intro="", because="", other=None, worn=None) -> Advice:
+    label, status = _status(uk_size, product, catalogue)
+    if status != "ok":
+        return ask(status, _cannot_sell(uk_size, label, status, product, catalogue, intro))
+    if not product:
+        return Advice(label, f"{intro}Your UK size is {label}. Tell me which of our bras you're looking at and I'll check that one for you, as some brands use EU or French sizes.", "size", None)
+
+    reply = f"{intro}I'd go for {label} in the {product['name']}"
+    reply += f", because {because}." if because else "."
+    if other:
+        other_label, other_status = _status(other, product, catalogue)
+        if other_status == "ok":
+            feel = "roomier" if sizing.parse_size(other)[0] > sizing.parse_size(uk_size)[0] else "firmer"
+            reply += f" If you'd like a {feel} band, {other_label} is the same cup volume."
+    elif worn and worn != uk_size and worn in sizing.sister_sizes(uk_size).values():
+        reply += f" It holds the same cup volume as the UK {worn} you wear now, on the band that matches your measurements."
+    if product["size_system"] != "UK":
+        system = {"EU": "an EU", "FR": "a French"}[product["size_system"]]
+        reply += f" That's {system} size, the same as a UK {uk_size}."
+    return Advice(label, reply, "size", product)
+
+
+def _cannot_sell(uk_size, label, status, product, catalogue, intro) -> str:
+    if not product:
+        return f"{intro}Your measurements come out at a UK {uk_size}, and I'm sorry, we don't have that size at the moment. I'd rather tell you than sell you one that won't fit."
+    name = product["name"]
+    shown = label or f"UK {uk_size}"
+    problem = "is sold out" if status == "sold_out" else "isn't a size we make"
+    reply = f"{intro}Your size in the {name} would be {shown}, but I'm sorry, that {problem}."
+    same_style_first = sorted(catalogue.products, key=lambda p: p["style"] != product["style"])
+    for alternative in same_style_first:
+        alt_label, alt_status = _status(uk_size, alternative, catalogue)
+        if alternative is not product and alt_status == "ok":
+            return f"{reply} We do have your size in the {alternative['name']} ({alt_label}). Would you like to look at that instead?"
+    return reply + " I'd rather tell you than sell you one that won't fit."
+
+
+# -- not about size ---------------------------------------------------------
+def _answer(facts, product) -> str:
+    offer = " If you'd like help with your size, send me your underbust and bust measurements."
+    if product:
+        return (
+            f"I'm only the fit assistant, so I can't answer everything about the {product['name']}, but here is what I know: "
+            f"it's £{product['price_gbp']}. {product['description']} The product page has the rest.{offer}"
+        )
+    answer = facts.get("answer")
+    if isinstance(answer, str) and answer.strip() and not re.search(r"\b\d{2,3}\s?[A-K]{1,3}\b", answer):
+        return answer.strip() + offer
+    return "I'm only the fit assistant, so I can't help with that one. Our customer service team can." + offer
+
+
+# -- small helpers ----------------------------------------------------------
+def _number(value) -> float | None:
+    if isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if 0 < number < 1000 else None
+
+
+def _to_inches(value: float, unit: str | None, plausible: tuple) -> tuple[float | None, str | None]:
+    low, high = plausible
+    for candidate, inches in (("in", value), ("cm", sizing.cm_to_in(value))):
+        if unit in (None, candidate) and low <= inches <= high:
+            return inches, candidate
+    return None, None

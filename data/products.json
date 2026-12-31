@@ -509,7 +509,7 @@
     "name": "Camille Balconnet",
     "style": "balconette",
     "price_gbp": 64,
-    "size_system": "EU",
+    "size_system": "FR",
     "fit_note": "True to size",
     "description": "A Parisian balconnet in Calais-style lace with a satin bow at each strap. Low-cut cups give a soft, natural décolleté.",
     "stock": {
@@ -551,7 +551,7 @@
     "name": "Margaux Plunge",
     "style": "plunge",
     "price_gbp": 62,
-    "size_system": "EU",
+    "size_system": "FR",
     "fit_note": "Runs small in the band",
     "description": "Smooth silk-touch cups and a deep centre front for evening necklines. Cut close in the band in the French style.",
     "stock": {
@@ -593,7 +593,7 @@
     "name": "Élodie Full Cup",
     "style": "full cup",
     "price_gbp": 72,
-    "size_system": "EU",
+    "size_system": "FR",
     "fit_note": "True to size",
     "description": "A fuller-bust full cup in embroidered tulle with a reinforced inner sling. Elegant support without bulk under tailoring.",
     "stock": {
@@ -635,7 +635,7 @@
     "name": "Inès T-Shirt",
     "style": "t-shirt",
     "price_gbp": 66,
-    "size_system": "EU",
+    "size_system": "FR",
     "fit_note": "Runs large in the band",
     "description": "A moulded spacer cup for fuller busts with a soft brushed band. Relaxed in the back for those who dislike a firm fit.",
     "stock": {
@@ -677,7 +677,7 @@
     "name": "Colette Lace",
     "style": "balconette",
     "price_gbp": 68,
-    "size_system": "EU",
+    "size_system": "FR",
     "fit_note": "Runs small in the band",
     "description": "Sheer leavers-style lace with scalloped edges and a firm tulle lining. A special-occasion bra with a matching suspender belt.",
     "stock": {
@@ -719,7 +719,7 @@
     "name": "Odile Sports",
     "style": "sports",
     "price_gbp": 55,
-    "size_system": "EU",
+    "size_system": "FR",
     "fit_note": "True to size",
     "description": "Medium-impact sports bra in quick-dry jersey with mesh ventilation. Wide padded straps convert to a racerback.",
     "stock": {
