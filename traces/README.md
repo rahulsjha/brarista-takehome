@@ -1,0 +1,40 @@
+# Before and after
+
+Real messages typed into the chat page, on the inherited code and on the finished code. Same key, same model.
+
+| Job | She types | Before | After |
+|---|---|---|---|
+| 1 | 32 under, 37 bust, Aria Balconette | 32E | **32DD** |
+| 1 | I usually wear a UK 34C, what size in the Camille Balconnet? | 75C, not sold | **90C** |
+| 1 | underbust 78cm bust 88cm, Aria Balconette please | 32D | **30D** |
+| 2 | Does the Aria come in black? | 34B | **No size** |
+| 2 | I'm 32 and 36, what size in the Juniper Plunge? | 32D | **Asks** |
+| 2 | 34 inch underbust, 36 inch bust, Wren T-Shirt Bra | 34B, sold out | **Says so, offers another bra** |
+| 4 | underbust 30.6in, bust 34.5in, Wren T-Shirt Bra | 30D | **32C, and says why** |
+| 4 | underbust 33in, bust 37in, Aria Balconette | 32D | **Names 32DD and 34D, and asks** |
+
+## Job 1: wrong sizes
+![Job 1](job-1.png)
+
+## Job 2: answering when it shouldn't
+![Job 2](job-2.png)
+
+## Job 4: between two sizes
+![Job 4](job-4.png)
+
+When she answers the question:
+
+![Her answer decides it](after-job4-conversation.png)
+
+## Job 6: slow and expensive
+
+| Per chat | Before | After |
+|---|---|---|
+| Model calls | 3 | 1 |
+| Input tokens | 15,828 | 805 |
+| Model time, median | 2.9 s | 0.9 s |
+| Total time, back to back at 10 RPM | 17.4 s | 5.6 s |
+
+Jobs 3 and 5 have no screen to show. See `python -m fitbot.evals` and `proposals/PR-7-review.md`.
+
+To retake the pictures, use `tools/ui_trace.py`, then `tools/compare.py`.
