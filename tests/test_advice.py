@@ -19,7 +19,7 @@ NAMES = "Aria Wren Juniper Tamsin Fern Luna Stella Camille"
     [
         (facts("HZ-ARIA", 32, 37), "32DD", "size"),
         (facts("MV-CAMILLE", 34, 37), "90C", "size"),
-        (facts("HZ-WREN", 81, 89, unit=None), "32C", "size"),  # can only be centimetres
+        (facts("HZ-FERN", 78, 96, unit=None), "32E", "size"),  # can only be centimetres
         (facts("HZ-ARIA", 32, 36, unit=None, labelled=False), None, "unlabelled_numbers"),
         (facts("HZ-ARIA", 78, 96, unit="in"), None, "implausible"),
         (facts("HZ-ARIA", 36, 32), None, "bust_below_underbust"),
@@ -37,7 +37,13 @@ NAMES = "Aria Wren Juniper Tamsin Fern Luna Stella Camille"
         (facts("HZ-ARIA", current_size="34C", current_size_fits=False), None, "current_size_does_not_fit"),
         (facts(None, current_size="34C"), None, "which_product"),
         # between bands
+        (facts("HZ-WREN", 30.6, 34.5), "32C", "size"),  # runs small: up
+        (facts("HZ-TAMSIN", 33.4, 38.5), "32E", "size"),  # runs large: down
         (facts("HZ-ARIA", 33, 37), None, "between"),  # true to size: ask
+        (facts("HZ-ARIA", 33, 37, band_preference="snug"), "32DD", "size"),
+        (facts("HZ-ARIA", 33, 37, band_preference="relaxed"), "34D", "size"),
+        (facts("HZ-ARIA", 33, 37, current_size="34D"), "34D", "size"),
+        (facts("HZ-WREN", 30.6, 34.5, band_preference="snug"), None, "between"),  # she and the bra disagree
         (facts("HZ-ARIA", 29, 33), "30D", "size"),  # we don't sell a 28 band
         (facts(None, 31, 35), None, "between"),
     ],
@@ -54,13 +60,14 @@ def test_a_country_she_never_mentioned_is_ignored(catalogue):
 
 
 def test_never_recommends_a_size_we_cannot_sell(catalogue):
-    """Every product, across the whole range of bodies."""
+    """Every product, across the whole range of bodies, with every preference."""
     for product in catalogue.products:
         for under in range(270, 400, 3):
             for diff in range(0, 120, 5):
-                given = facts(product["id"], under / 10, (under + diff) / 10)
-                size = advise(given, product["name"], catalogue).size
-                assert size is None or product["stock"][size] > 0
+                for pref in (None, "snug", "relaxed"):
+                    given = facts(product["id"], under / 10, (under + diff) / 10, band_preference=pref)
+                    size = advise(given, product["name"], catalogue).size
+                    assert size is None or product["stock"][size] > 0
 
 
 def test_the_between_question_names_both_sizes(catalogue):
