@@ -97,16 +97,32 @@ def _from_measurements(facts, underbust, bust, product, catalogue, ask) -> Advic
 
 
 def _between(facts, fit: sizing.Fit, product, catalogue, note, ask) -> Advice:
-    """Two sister sizes could work, so name both and let her choose."""
+    """Two sister sizes could work. Pick only when something tells us which."""
     down, up = fit.smaller_band, fit.larger_band
     pref = {"snug": down, "relaxed": up}.get(facts.get("band_preference"))
     lean = {"Runs small in the band": up, "Runs large in the band": down}.get(product["fit_note"]) if product else None
 
-    if product:
-        # Either band can work, so if we can only sell her one of them, that's the one.
-        sellable = [s for s in (down, up) if _status(s, product, catalogue)[1] == "ok"]
-        if len(sellable) == 1:
-            return _offer(sellable[0], product, catalogue, ask, note + "You're between two band sizes. ", because="it's the one of the two we have for you")
+    # She likes it one way and the bra is cut the other: our orders can't tell us who wins, so ask.
+    conflict = bool(pref and lean and pref != lean)
+    pick = None if conflict else pref or lean
+    why = ""
+    if pick and lean == pick:
+        why = f"this bra {product['fit_note'].lower()}"
+    elif pick:
+        why = "you like a snug band" if pick == down else "you like a more relaxed band"
+    elif product:
+        worn = _worn_uk(facts)
+        if not conflict and worn in (down, up) and facts.get("current_size_fits") is not False:
+            pick, why = worn, "that matches the size you already wear"
+        else:
+            # Either band can work, so if we can only sell her one of them, that's the one.
+            sellable = [s for s in (down, up) if _status(s, product, catalogue)[1] == "ok"]
+            if len(sellable) == 1:
+                pick, why = sellable[0], "it's the one of the two we have for you"
+
+    if pick:
+        other = up if pick == down else down
+        return _offer(pick, product, catalogue, ask, note + "You're between two band sizes. ", because=why, other=other)
 
     names = [_status(s, product, catalogue) for s in (down, up)]
     if product and all(status != "ok" for _, status in names):
@@ -114,8 +130,8 @@ def _between(facts, fit: sizing.Fit, product, catalogue, note, ask) -> Advice:
     if not (names[0][0] and names[1][0]):
         return ask("off_the_chart", "You're right at the edge of our size range, so I'd rather check than guess. " + HOW_TO_MEASURE)
     if not product:
-        return ask("between", f"{note}You're between two UK sizes: {names[0][0]} (firmer band) and {names[1][0]} (roomier band). Both hold the same cup volume. Which of our bras are you looking at?")
-    return ask("between", f"{note}You're between two sizes in the {product['name']}: {names[0][0]} (firmer band) and {names[1][0]} (roomier band). Both hold the same cup volume. Would you like the firmer or the roomier one?")
+        return ask("between", f"{note}You're between two UK sizes: {names[0][0]} (firmer band) and {names[1][0]} (roomier band). Both hold the same cup volume. Which of our bras are you looking at? Some run small, and that decides it.")
+    return ask("between", f"{note}You're between two sizes in the {product['name']}: {names[0][0]} (firmer band) and {names[1][0]} (roomier band). Both hold the same cup volume. Do you like your band snug or more relaxed?")
 
 
 # -- from the size she wears now --------------------------------------------

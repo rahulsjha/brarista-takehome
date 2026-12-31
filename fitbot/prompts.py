@@ -13,6 +13,7 @@ Return only JSON, with exactly these keys:
   "current_size": string or null. The bra size she wears now, as band and letters, e.g. "34DD".
   "current_size_system": "UK", "US", "EU", "FR" or null. Only if she named a country, or a brand below. "German" or "Italian" is "EU". Hazelwick is "UK", Lunetta is "EU", Maison Verre is "FR".
   "current_size_fits": false if she says that size is uncomfortable or fits badly, true if she says it fits well, otherwise null
+  "band_preference": "snug", "relaxed" or null. How she says she likes her band to feel.
   "product_ids": list of ids from the products below that she wants a size for or is asking about. Allow for typos. A style alone ("a plunge") is not a product: use [].
   "other_product": string or null. A bra she names that is not in the products below.
   "answer": string or null. Only if wants_size is false and it is a general question about bra styles, fabrics or how to measure: answer in 1 or 2 short sentences, without naming a size. For anything about this shop (delivery, returns, colours, prices, stock) use null.
